@@ -72,10 +72,10 @@ export default function Selector({
             <div className="copy">
               <div className="eyebrow">
                 <span />
-                Managed web hosting
+                Cloudflare-protected web hosting
               </div>
-              <h1 aria-label="Prepaid hosting.">
-                {["Prepaid", "hosting."].map((w) => (
+              <h1 aria-label="Secure hosting.">
+                {["Secure", "hosting."].map((w) => (
                   <span key={w} className="word" aria-hidden="true">
                     {[...w].map((c, i) => (
                       <i key={i}>{c}</i>
@@ -84,8 +84,9 @@ export default function Selector({
                 ))}
               </h1>
               <p>
-                Bring your domain. We handle cPanel, Cloudflare and HTTPS. Pay
-                only for the days you choose.
+                Managed cPanel hosting with Cloudflare bot protection and
+                traffic rules. Bring your domain and pay for the term you
+                choose.
               </p>
               <div className="hero-actions">
                 <a href="#plans" className="button">
@@ -101,7 +102,7 @@ export default function Selector({
           <ul className="specs">
             {[
               [Server, "Managed cPanel"],
-              [ShieldCheck, "Cloudflare DNS"],
+              [ShieldCheck, "Bot protection"],
               [Globe2, "Your own domain"],
               [ArrowLeftRight, "BTC & LTC payments"],
             ].map(([Icon, label]: any) => (
@@ -112,6 +113,47 @@ export default function Selector({
             ))}
           </ul>
         </>
+      )}
+      {!customer && (
+        <section className="steps" id="security">
+          <div>
+            <div className="eyebrow">
+              <span />
+              Cloudflare security
+            </div>
+            <h2>Control who reaches your site.</h2>
+            <a href="#plans">See prepaid plans ↗</a>
+          </div>
+          <ul className="workspace-list">
+            <li>
+              <div>
+                <h3>Bot and AI crawler controls</h3>
+                <p>
+                  Manage Bot Fight Mode and AI crawler blocking where your
+                  Cloudflare zone supports them.
+                </p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>Block traffic and add exceptions</h3>
+                <p>
+                  Match visitors by IP, CIDR range, country, or ISP network
+                  number. Allow exceptions to your hosting panel’s block rules.
+                </p>
+              </div>
+            </li>
+            <li>
+              <div>
+                <h3>See where visitors come from</h3>
+                <p>
+                  Review traffic by country and device, manage redirects, and
+                  purge cached content from your site controls.
+                </p>
+              </div>
+            </li>
+          </ul>
+        </section>
       )}
       <div id="plans" className="pricing">
         <div className="terms">

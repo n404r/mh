@@ -106,6 +106,8 @@ export async function features(s: any) {
       ai.status === "fulfilled" &&
       ai.value?.editable !== false &&
       ["on", "off"].includes(ai.value?.value),
+    botsEnabled: bots.status === "fulfilled" && bots.value?.fight_mode === true,
+    aiEnabled: ai.status === "fulfilled" && ai.value?.value === "on",
     rule: rules.status === "fulfilled" && Array.isArray(rules.value),
   };
 }

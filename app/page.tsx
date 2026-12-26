@@ -1,3 +1,4 @@
+import { readTrafficPolicy } from "../traffic-cloudflare";
 import { redirect } from "next/navigation";
 import { isPreviewSite } from "../preview-site";
 import { IconDashboard as LayoutDashboard } from "@pixilui/icons/react/dashboard";
@@ -586,15 +587,26 @@ export default async function Page({
         const s = services.find((r) => r.id === a.id && r.status === "active");
         if (!s) return link("Services");
         const preview = isPreviewSite(s);
-        const [stats, available] = preview
+        const [stats, available, traffic] = preview
           ? [
               [
                 { country: "United States", device: "Mobile", requests: 124 },
                 { country: "Germany", device: "Desktop", requests: 58 },
               ],
-              { rule: true, bots: true, index: true },
+              {
+                rule: true,
+                bots: true,
+                index: true,
+                botsEnabled: true,
+                aiEnabled: false,
+              },
+              { entries: [], legacy: false, enabled: true },
             ]
-          : await Promise.all([analytics(s).catch(() => null), features(s)]);
+          : await Promise.all([
+              analytics(s).catch(() => null),
+              features(s),
+              readTrafficPolicy(s).catch(() => null),
+            ]);
         return (
           <section>
             <a href={"/?page=Services#site-" + s.id}>Back to service</a>
@@ -609,33 +621,165 @@ export default async function Page({
                 changes are disabled.
               </aside>
             )}
-            <p>Top country and device combinations · requests over 24 hours</p>
-            {stats
-              ? rows(stats)
-              : "Analytics unavailable for this zone or token."}
-            {available.rule ? (
+            <h3>Bot protection</h3>
+            <p>
+              Use Cloudflare Bot Fight Mode and AI crawler blocking when your
+              zone supports them.
+            </p>
+            {(["bots", "index"] as const).map((op) =>
+              !available[op] ? (
+                <p key={op}>
+                  {op === "bots" ? "Bot fight mode" : "AI crawler controls"}{" "}
+                  unavailable.
+                </p>
+              ) : (
+                <div key={op}>
+                  {form(
+                    op,
+                    op === "bots"
+                      ? "Update bot fight mode"
+                      : "Update AI crawler blocking",
+                    <select
+                      name="value"
+                      aria-label="Mode"
+                      defaultValue={
+                        (
+                          op === "bots"
+                            ? available.botsEnabled
+                            : available.aiEnabled
+                        )
+                          ? "on"
+                          : "off"
+                      }
+                    >
+                      <option value="on">On</option>
+                      <option value="off">Off</option>
+                    </select>,
+                    s.id,
+                  )}
+                </div>
+              ),
+            )}
+            <h3>Allow and block traffic</h3>
+            <p>
+              Match visitors by IP address, IP range, country, or ISP network
+              number (ASN). Allow entries are exceptions to the block rules in
+              this list. Cloudflare bot protection and other firewall rules
+              still apply.
+            </p>
+            {traffic ? (
               <>
-                <h3>Block traffic or redirect the whole site</h3>
+                {!traffic.enabled && (
+                  <p>
+                    This policy is paused in Cloudflare. Enable it there to
+                    apply your entries.
+                  </p>
+                )}
+                {traffic.entries.length ? (
+                  <ul className="workspace-list" aria-label="Traffic rules">
+                    {traffic.entries.map((entry) => (
+                      <li key={JSON.stringify(entry)}>
+                        <div>
+                          <strong>
+                            {entry.action} {entry.value}
+                          </strong>
+                          <small>
+                            {entry.kind === "ASN" ? "ISP / ASN" : entry.kind}
+                          </small>
+                        </div>
+                        {form(
+                          "traffic",
+                          "Remove",
+                          <>
+                            {hidden("action", entry.action)}
+                            {hidden("kind", entry.kind)}
+                            {hidden("value", entry.value)}
+                            {hidden("remove", "yes")}
+                          </>,
+                          s.id,
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No traffic rules in this list.</p>
+                )}
                 {form(
-                  "rule",
-                  "Apply rule",
+                  "traffic",
+                  "Save traffic rule",
                   <>
-                    <select name="kind" aria-label="Rule">
-                      <option>Country</option>
-                      <option>IP</option>
-                      <option>Redirect</option>
-                    </select>
+                    <label>
+                      Action{" "}
+                      <select name="action">
+                        <option>Block</option>
+                        <option>Allow</option>
+                      </select>
+                    </label>
+                    <label>
+                      Match{" "}
+                      <select name="kind">
+                        <option value="IP">IP address or CIDR range</option>
+                        <option value="ASN">ISP / ASN</option>
+                        <option>Country</option>
+                      </select>
+                    </label>
                     {field(
                       "value",
-                      "Two-letter country code, IP address or HTTPS destination",
+                      "IP or range, ASN (AS64500), or country (US)",
                     )}
+                  </>,
+                  s.id,
+                )}
+                {traffic.legacy && (
+                  <details>
+                    <summary>Earlier block rules</summary>
+                    <p>
+                      Earlier blocks are separate Cloudflare rules. Copy the
+                      same entries into this list before removing them here if
+                      you want the new allow exceptions to apply.
+                    </p>
+                    {form(
+                      "rule",
+                      "Remove earlier block",
+                      <>
+                        {hidden("remove", "yes")}
+                        <label>
+                          Match{" "}
+                          <select name="kind">
+                            <option>IP</option>
+                            <option>Country</option>
+                          </select>
+                        </label>
+                        {field("value", "Original IP or country code")}
+                      </>,
+                      s.id,
+                    )}
+                  </details>
+                )}
+              </>
+            ) : (
+              <p>
+                Unable to read Cloudflare custom rules. Check the zone and API
+                token access before editing traffic rules.
+              </p>
+            )}
+            {available.rule ? (
+              <>
+                <h3>Redirects</h3>
+                {form(
+                  "rule",
+                  "Update redirect",
+                  <>
+                    {hidden("kind", "Redirect")}
+                    {field("value", "HTTPS destination", "url")}
                     <label>
                       <input name="remove" type="checkbox" /> Remove matching
-                      rule
+                      redirect
                     </label>
                   </>,
                   s.id,
                 )}
+                <h3>Search indexing</h3>
                 {form(
                   "rule",
                   "Update search indexing",
@@ -656,28 +800,11 @@ export default async function Page({
               Cloudflare may restrict individual actions by plan or token
               permissions.
             </p>
-            {(["bots", "index"] as const).map((op) =>
-              !available[op] ? (
-                <p key={op}>
-                  {op === "bots" ? "Bot fight mode" : "AI crawler controls"}{" "}
-                  unavailable.
-                </p>
-              ) : (
-                <div key={op}>
-                  {form(
-                    op,
-                    op === "bots"
-                      ? "Update bot fight mode"
-                      : "Update AI crawler blocking",
-                    <select name="value" aria-label="Mode">
-                      <option>on</option>
-                      <option>off</option>
-                    </select>,
-                    s.id,
-                  )}
-                </div>
-              ),
-            )}
+            <h3>Visitor analytics</h3>
+            <p>Top country and device combinations · requests over 24 hours</p>
+            {stats
+              ? rows(stats)
+              : "Analytics unavailable for this zone or token."}
           </section>
         );
       }
@@ -1339,7 +1466,8 @@ export default async function Page({
                   link(x)
                 ),
               )}
-              <a href="/#setup">How it works</a>
+              <a href="/#security">Security</a>
+              <a href="/#setup">Setup</a>
             </nav>
           )}
           <div className="actions">

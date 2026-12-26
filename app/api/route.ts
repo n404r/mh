@@ -1,3 +1,5 @@
+import { trafficEntry } from "../../traffic-policy";
+import { updateTrafficPolicy } from "../../traffic-cloudflare";
 import { isPreviewSite } from "../../preview-site";
 import { adminAction } from "../../admin";
 import { cents as parseUSD } from "../../payment";
@@ -182,6 +184,7 @@ export async function POST(r: Request) {
         "profile",
         "purge",
         "rule",
+        "traffic",
         "bots",
         "index",
       ].includes(op)
@@ -200,6 +203,7 @@ export async function POST(r: Request) {
         "panel",
         "purge",
         "rule",
+        "traffic",
         "bots",
         "index",
       ].includes(op)
@@ -311,6 +315,38 @@ export async function POST(r: Request) {
         if (String(p.cents) !== get("quote")) deny();
         await q`select renew(${u.id},${id},${key})`;
       });
+    } else if (op === "traffic") {
+      let entry;
+      try {
+        entry = trafficEntry(get("action"), get("kind"), get("value"));
+      } catch {
+        return go(
+          "Controls",
+          "Enter a valid IP address, CIDR range, two-letter country, or ASN.",
+        );
+      }
+      try {
+        await db.begin(async (tx) => {
+          const [site] =
+            await tx`select * from services where uid=${u.id} and id=${id} and status='active' for update`;
+          if (!site || isPreviewSite(site)) deny();
+          await updateTrafficPolicy(site, entry, get("remove") === "yes");
+        });
+      } catch (error) {
+        return go(
+          "Controls",
+          error instanceof Error &&
+            error.message === "Traffic policy is too large"
+            ? "This policy is full. Remove or consolidate entries and retry."
+            : "Could not confirm the update. Check the current list and the Cloudflare token’s zone and Rulesets permissions.",
+        );
+      }
+      return go(
+        "Controls",
+        get("remove") === "yes"
+          ? "Traffic rule removed."
+          : "Traffic rule saved.",
+      );
     } else if (["panel", "purge", "bots", "index", "rule"].includes(op)) {
       const [s] =
         await db`select * from services where uid=${u.id} and id=${id} and status='active'`;

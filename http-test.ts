@@ -172,6 +172,31 @@ try {
     "Security",
   ])
     await page(session, p);
+  const [sample] = await db`
+    insert into services (id, uid, domain, plan, status, zone)
+    select gen_random_uuid(), ${buyer.id}, 'sample-site.test', to_jsonb(plans), 'active', 'preview-fixture'
+    from plans where name='Monthly' returning id
+  `;
+  const security = await page(session, "Controls&id=" + sample.id);
+  assert.match(security, /Bot protection/);
+  assert.match(security, /IP address or CIDR range/);
+  assert.match(security, /ISP \/ ASN/);
+  assert.match(security, /Save traffic rule/);
+  const previewRule = await post(
+    {
+      op: "traffic",
+      page: "Controls",
+      id: sample.id,
+      action: "Allow",
+      kind: "ASN",
+      value: "AS64500",
+    },
+    session,
+  );
+  assert.match(
+    decodeURIComponent(previewRule.headers.get("location")!),
+    /needs a live hosting provider/,
+  );
   await post({ op: "disable", id: buyer.id }, staff);
   assert.equal(cookie(await post({ ...login, email: customer })), "");
   assert.ok(!(await page(session, "Profile")).includes(customer));
