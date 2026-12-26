@@ -1,3 +1,4 @@
+import { isPreviewSite } from "../../preview-site";
 import { adminAction } from "../../admin";
 import { cents as parseUSD } from "../../payment";
 import { rules, features } from "../../edge";
@@ -124,18 +125,26 @@ export async function POST(r: Request) {
       )
         return go(page, "Check your details and verify your email.");
       if (a.admin || a.mfa) {
+        if (!a.mfa)
+          return go(page, "This account needs administrator MFA enrollment.");
         if (
-          !a.mfa ||
-          new TOTP({ secret: a.mfa }).validate({ token: get("otp") }) !== 0
+          new TOTP({ secret: a.mfa }).validate({ token: get("otp").trim() }) !==
+          0
         )
-          deny();
+          return go(
+            page,
+            "Enter a fresh six-digit code from your authenticator. If it keeps failing, check that both clocks use automatic time.",
+          );
         const step = Math.floor(Date.now() / 30000);
         if (
           !(
             await db`update users set lastotp=${step} where id=${a.id} and coalesce(lastotp,0)<${step}`
           ).count
         )
-          deny();
+          return go(
+            page,
+            "That authenticator code was already used. Wait for the next code and try again.",
+          );
       }
       const t = nonce();
       await db.begin(async (q) => {
@@ -203,6 +212,26 @@ export async function POST(r: Request) {
       await db`delete from tokens where uid=${u.id} and kind='session'`;
       jar.delete("session");
       return go("Plans");
+    }
+    if (
+      [
+        "change",
+        "prove",
+        "renew",
+        "panel",
+        "purge",
+        "rule",
+        "bots",
+        "index",
+      ].includes(op)
+    ) {
+      const [site] =
+        await db`select domain,zone,vps,cf from services where id::text=${id} and uid=${u.id}`;
+      if (site && isPreviewSite(site))
+        return go(
+          page,
+          "Sample site. This action needs a live hosting provider.",
+        );
     }
     if (op === "change") {
       if (!valid) deny();

@@ -1,3 +1,4 @@
+import { isPreviewSite } from "../preview-site";
 import { IconDashboard as LayoutDashboard } from "@pixilui/icons/react/dashboard";
 import { IconWallet as Wallet } from "@pixilui/icons/react/wallet";
 import { IconServer as Server } from "@pixilui/icons/react/server";
@@ -558,13 +559,25 @@ export default async function Page({
       case "Controls": {
         const s = services.find((r) => r.id === a.id && r.status === "active");
         if (!s) return link("Services");
-        const [stats, available] = await Promise.all([
-          analytics(s).catch(() => null),
-          features(s),
-        ]);
+        const preview = isPreviewSite(s);
+        const [stats, available] = preview
+          ? [
+              [
+                { country: "United States", device: "Mobile", requests: 124 },
+                { country: "Germany", device: "Desktop", requests: 58 },
+              ],
+              { rule: true, bots: true, index: true },
+            ]
+          : await Promise.all([analytics(s).catch(() => null), features(s)]);
         return (
           <section>
             <h2>{s.domain}</h2>
+            {preview && (
+              <aside>
+                Sample site. The traffic figures are illustrative, and provider
+                changes are disabled.
+              </aside>
+            )}
             <p>Top country and device combinations · requests over 24 hours</p>
             {stats
               ? rows(stats)
@@ -695,6 +708,9 @@ export default async function Page({
                   ? "Expires " + date(s.expires)
                   : "Ordered " + date(s.created)}
               </p>
+              {isPreviewSite(s) && (
+                <p>Sample site with no live hosting or DNS.</p>
+              )}
               {s.tries >= 8 && (
                 <p>
                   Setup or maintenance paused. {link("Tickets")} can help you
@@ -767,7 +783,8 @@ export default async function Page({
                 )}
               {s.status === "active" && (
                 <div className="row">
-                  {form("panel", "Open cPanel", null, s.id)}
+                  {!isPreviewSite(s) &&
+                    form("panel", "Open cPanel", null, s.id)}
                   {form("purge", "Purge cache", null, s.id)}
                   <a href={"/?page=Controls&id=" + s.id}>Traffic controls</a>
                 </div>
