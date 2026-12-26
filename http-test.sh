@@ -7,6 +7,7 @@ export DATABASE_URL="postgres://postgres:disposable@$(docker port "$name" 5432/t
 docker exec -i "$name" psql -v ON_ERROR_STOP=1 -U postgres <001.sql >/dev/null
 docker exec -i -e APP_PASSWORD=appsecret "$name" sh <002.sh >/dev/null
 docker exec -i "$name" psql -v ON_ERROR_STOP=1 -U postgres <003.sql >/dev/null
+docker exec -i "$name" psql -v ON_ERROR_STOP=1 -U postgres <004.sql >/dev/null
 export DATABASE_URL="postgres://hosting:appsecret@$(docker port "$name" 5432/tcp)/postgres"
 export ORIGIN=http://127.0.0.1:39417
 node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 39417 >/tmp/hosting-http.log 2>&1 &

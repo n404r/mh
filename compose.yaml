@@ -30,6 +30,7 @@ services:
       - ./001.sql:/docker-entrypoint-initdb.d/001.sql:ro
       - ./002.sh:/docker-entrypoint-initdb.d/002.sh:ro
       - ./003.sql:/docker-entrypoint-initdb.d/003.sql:ro
+      - ./004.sql:/docker-entrypoint-initdb.d/004.sql:ro
     healthcheck:
       test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]
       interval: 5s

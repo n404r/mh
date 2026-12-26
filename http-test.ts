@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { db, env } from "./db";
-import { TOTP, Secret } from "otpauth";
 import argon from "argon2";
 if (
   env.TEST_DATABASE !== "disposable" ||
@@ -8,7 +7,6 @@ if (
 )
   throw Error("Local fixture only");
 const base = env.ORIGIN;
-const otp = new TOTP({ secret: new Secret() });
 const password = crypto.randomUUID();
 const email = "owner@example.test";
 const customer = "customer@example.test";
@@ -42,23 +40,20 @@ const cookie = (r: Response) =>
 try {
   const digest = await argon.hash(password);
   const [admin, buyer] =
-    await db`insert into users(email,password,verified,mfa,admin) values(${email},${digest},now(),${otp.secret.base32},true),(${customer},${digest},now(),null,false) returning id`;
+    await db`insert into users(email,password,verified) values(${email},${digest},now()),(${customer},${digest},now()) returning id`;
   const login = { op: "login", email, password };
   assert.equal((await post(login, "", "https://other.invalid")).status, 403);
-  assert.equal(cookie(await post(login)), "");
-  if(Date.now()%30000>26000)await new Promise(r=>setTimeout(r,4100));const proof = otp.generate();
-  const reply = await post({ ...login, otp: proof });
-  const staff = cookie(reply);
-  if (!staff)
-    console.log(
-      reply.status,
-      reply.headers.get("location"),
-      await db`select count(*) from tokens`,
-      await db`select count(*) from limits`,
-      await db`select lastotp is not null as validated from users where admin`,
-    );
+  assert.doesNotMatch(await page("", "Login"), /Authenticator code/);
+  assert.equal(cookie(await post({ ...login, password: "incorrect" })), "");
+  const prePromotion = cookie(await post(login));
+  assert.ok(prePromotion);
+  await db`update users set admin=true where id=${admin.id}`;
+  assert.doesNotMatch(
+    await page(prePromotion, "Profile"),
+    /owner@example.test/,
+  );
+  const staff = cookie(await post(login));
   assert.ok(staff);
-  assert.equal(cookie(await post({ ...login, otp: proof })), "");
   const session = cookie(await post({ ...login, email: customer }));
   assert.ok(session);
   assert.ok(!(await page(session, "Admin&tab=Users")).includes(email));
@@ -127,7 +122,6 @@ try {
   ]) {
     const html = await page(staff, "Admin&tab=" + tab);
     assert.ok(html.includes('aria-current="page"'), tab);
-    assert.ok(!html.includes(otp.secret.base32));
   }
   for (const p of [
     "Plans",
@@ -156,7 +150,7 @@ try {
     ).length,
   );
   console.log(
-    "PASS HTTP admin MFA, replay, CSRF, role denial, checkout draft, ticket reply and closure, settings, capacity, account disable, session revocation, customer and admin pages",
+    "PASS HTTP admin password login, promotion revocation, CSRF, role denial, checkout draft, ticket reply and closure, settings, capacity, account disable, session revocation, customer and admin pages",
   );
 } finally {
   await db.end();

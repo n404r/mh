@@ -8,7 +8,6 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { resolveTxt } from "node:dns/promises";
 import argon from "argon2";
-import { TOTP } from "otpauth";
 import mail from "nodemailer";
 const origin = env.ORIGIN || "http://localhost:3000";
 const deny = () => {
@@ -124,28 +123,6 @@ export async function POST(r: Request) {
         !(await argon.verify(a.password, password))
       )
         return go(page, "Check your details and verify your email.");
-      if (a.admin || a.mfa) {
-        if (!a.mfa)
-          return go(page, "This account needs administrator MFA enrollment.");
-        if (
-          new TOTP({ secret: a.mfa }).validate({ token: get("otp").trim() }) !==
-          0
-        )
-          return go(
-            page,
-            "Enter a fresh six-digit code from your authenticator. If it keeps failing, check that both clocks use automatic time.",
-          );
-        const step = Math.floor(Date.now() / 30000);
-        if (
-          !(
-            await db`update users set lastotp=${step} where id=${a.id} and coalesce(lastotp,0)<${step}`
-          ).count
-        )
-          return go(
-            page,
-            "That authenticator code was already used. Wait for the next code and try again.",
-          );
-      }
       const t = nonce();
       await db.begin(async (q) => {
         const [current] =
@@ -153,8 +130,7 @@ export async function POST(r: Request) {
         if (
           current.disabled ||
           current.password !== a.password ||
-          current.admin !== a.admin ||
-          current.mfa !== a.mfa
+          current.admin !== a.admin
         )
           deny();
         await q`insert into tokens values(${hash(t)},${a.id},'session',now()+interval '12 hours')`;

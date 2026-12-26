@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import argon2 from "argon2";
-import { Secret } from "otpauth";
 import postgres from "postgres";
 import { isPreviewSite, previewDomain, previewZone } from "./preview-site.ts";
 
@@ -11,7 +10,6 @@ if (process.env.HOSTING_PREVIEW_FIXTURES !== "isolated-preview") {
 const db = postgres(process.env.DATABASE_URL);
 const adminEmail = "admin@hosting.test";
 const adminPassword = randomBytes(18).toString("base64url");
-const secret = new Secret({ size: 20 }).base32;
 try {
   const digest = await argon2.hash(adminPassword);
   const site = await db.begin(async (tx) => {
@@ -41,11 +39,11 @@ try {
       );
     }
     const [admin] = await tx`
-      insert into users(email, password, verified, admin, mfa)
-      values (${adminEmail}, ${digest}, now(), true, ${secret})
+      insert into users(email, password, verified, admin)
+      values (${adminEmail}, ${digest}, now(), true)
       on conflict (email) do update set
-        password = excluded.password, mfa = excluded.mfa, admin = true,
-        verified = now(), disabled = false, lastotp = null
+        password = excluded.password, admin = true,
+        verified = now(), disabled = false
       where users.admin
       returning id
     `;
@@ -64,9 +62,7 @@ try {
 Customer controls: ${controls}
 Admin login: ${login}
 Admin email: ${adminEmail}
-Admin password: ${adminPassword}
-Authenticator setup key (time-based): ${secret}
-Server clock (UTC): ${new Date().toISOString()}`);
+Admin password: ${adminPassword}`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

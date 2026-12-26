@@ -102,11 +102,9 @@ export default async function Page({
             ? page === "Login" || page === "Checkout"
               ? "current-password"
               : "new-password"
-            : name === "otp"
-              ? "one-time-code"
-              : type === "email"
-                ? "email"
-                : undefined
+            : type === "email"
+              ? "email"
+              : undefined
         }
         name={name}
         type={type}
@@ -374,15 +372,6 @@ export default async function Page({
               {field("email", "Email", "email")}
               {!forgot &&
                 field("password", "Password · 12+ characters", "password")}
-              {!reg &&
-                !forgot &&
-                field(
-                  "otp",
-                  "Authenticator code (if enabled)",
-                  "text",
-                  "",
-                  false,
-                )}
             </>,
           )}
           <p>

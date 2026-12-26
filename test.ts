@@ -16,6 +16,7 @@ if (process.env.TEST_DATABASE !== "disposable")
 try {
   await db.file("001.sql");
   await db.file("003.sql");
+  await db.file("004.sql");
   await db`insert into users(id,verified) values(${a},now()),(${b},now())`;
   process.env.WEBHOOK_SECRET = "test";
   process.env.STORE = "test";
