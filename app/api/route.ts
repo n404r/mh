@@ -15,7 +15,10 @@ const deny = () => {
 };
 export async function POST(r: Request) {
   if (r.headers.get("origin") !== origin)
-    return new Response(null, { status: 403 });
+    return new Response(
+      "This request was blocked. Open the configured HTTPS hostname directly and retry.",
+      { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+    );
   const go = (page: string, msg = "") =>
     NextResponse.redirect(
       origin +
