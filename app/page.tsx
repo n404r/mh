@@ -1158,7 +1158,7 @@ export default async function Page({
             </svg>{" "}
             {managing ? "Hosting Admin" : "Hosting"}
           </a>
-          {!u && (
+          {!u && page !== "AdminLogin" && (
             <nav>
               {nav.map((x) =>
                 x === "Plans" ? (
@@ -1187,6 +1187,8 @@ export default async function Page({
                 )}
                 {form("logout", "Sign out")}
               </>
+            ) : page === "AdminLogin" ? (
+              <a href="/?page=Login">Customer sign in</a>
             ) : (
               <>
                 <a href="/?page=Login">Sign in</a>
@@ -1242,11 +1244,14 @@ export default async function Page({
           {await content()}
         </main>
       </div>
-      <footer>
-        <ShieldCheck size={17} /> Prepaid in USD · No automatic charges <div />
-        {link("Contact")}
-        {link("Legal")}
-      </footer>
+      {!managing && page !== "AdminLogin" && (
+        <footer>
+          <ShieldCheck size={17} /> Prepaid in USD · No automatic charges{" "}
+          <div />
+          {link("Contact")}
+          {link("Legal")}
+        </footer>
+      )}
     </div>
   );
 }
