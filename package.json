@@ -1,0 +1,39 @@
+{
+  "name": "hosting",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "tsx test.ts",
+    "build": "next build --webpack",
+    "dev": "next dev --webpack",
+    "worker": "tsx worker.ts",
+    "start": "next start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource-variable/public-sans": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
+    "@pixilui/icons": "^1.0.0",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "argon2": "^0.45.3",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.96.0",
+    "next": "^16.5.3",
+    "nodemailer": "^11.2.1",
+    "otpauth": "^9.6.0",
+    "postgres": "^4.3.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

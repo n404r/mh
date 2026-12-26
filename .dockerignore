@@ -1,0 +1,7 @@
+node_modules
+.next
+.env*
+reviews
+*.tsbuildinfo
+*.dump
+.git
