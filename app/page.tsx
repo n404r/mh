@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { isPreviewSite } from "../preview-site";
 import { IconDashboard as LayoutDashboard } from "@pixilui/icons/react/dashboard";
 import { IconWallet as Wallet } from "@pixilui/icons/react/wallet";
@@ -32,9 +33,11 @@ export default async function Page({
   const a = await searchParams,
     u = await user((await cookies()).get("session")?.value),
     uid = u?.id;
-  const page =
-      (typeof a.page === "string" && a.page) || (u ? "Overview" : "Plans"),
-    plans = await db`select * from plans order by days`;
+  const requested = typeof a.page === "string" ? a.page : "";
+  const managing = !!u?.admin;
+  if (managing && requested && requested !== "Admin") redirect("/?page=Admin");
+  const page = requested || (managing ? "Admin" : u ? "Overview" : "Plans");
+  const plans = await db`select * from plans order by days`;
   const [cfg] =
     await db`select *,trials-(select count(*) from users where claimed) left_count from settings`;
   const d = u?.draft,
@@ -46,25 +49,25 @@ export default async function Page({
   ];
   const tabs = adminGroups.flatMap((group) => group.slice(1));
   const tab = tabs.includes(a.tab) ? a.tab : "Capacity";
-  const managing = page === "Admin" && u?.admin;
-  const nav = u
-    ? [
-        "Overview",
-        "Plans",
-        "Checkout",
-        "Wallet",
-        "Services",
-        "Domains",
-        "Orders",
-        "Invoices",
-        "Transactions",
-        "Tickets",
-        "Chat",
-        "Profile",
-        "Security",
-        ...(u.admin ? ["Admin"] : []),
-      ]
-    : ["Plans", "Domains", "Contact"];
+  const nav = managing
+    ? []
+    : u
+      ? [
+          "Overview",
+          "Plans",
+          "Checkout",
+          "Wallet",
+          "Services",
+          "Domains",
+          "Orders",
+          "Invoices",
+          "Transactions",
+          "Tickets",
+          "Chat",
+          "Profile",
+          "Security",
+        ]
+      : ["Plans", "Domains", "Contact"];
   const link = (v: string) => (
     <a key={v} className={page === v ? "current" : ""} href={"/?page=" + v}>
       {v}
@@ -99,7 +102,7 @@ export default async function Page({
       <input
         autoComplete={
           type === "password"
-            ? page === "Login" || page === "Checkout"
+            ? ["Login", "AdminLogin", "Checkout"].includes(page)
               ? "current-password"
               : "new-password"
             : type === "email"
@@ -1100,12 +1103,12 @@ export default async function Page({
   const side = (
     <nav className="side" aria-label={managing ? "Administration" : "Account"}>
       {(managing
-        ? [...adminGroups, ["Customer", "Overview"]]
+        ? adminGroups
         : [
             ["Hosting", "Overview", "Services", "Domains", "Plans", "Checkout"],
             ["Billing", "Wallet", "Orders", "Invoices", "Transactions"],
             ["Support", "Tickets", "Chat"],
-            ["Account", "Profile", "Security", ...(u?.admin ? ["Admin"] : [])],
+            ["Account", "Profile", "Security"],
           ]
       ).map(([group, ...links]) => (
         <div key={group}>
@@ -1118,14 +1121,10 @@ export default async function Page({
                 key={x}
                 className={current ? "current" : ""}
                 aria-current={current ? "page" : undefined}
-                href={
-                  managing && x !== "Overview"
-                    ? "/?page=Admin&tab=" + x
-                    : "/?page=" + x
-                }
+                href={managing ? "/?page=Admin&tab=" + x : "/?page=" + x}
               >
                 <Icon size={21} />
-                {x}
+                {managing && x === "Plans" ? "Pricing & quotas" : x}
               </a>
             );
           })}
@@ -1157,7 +1156,7 @@ export default async function Page({
                 />
               ))}
             </svg>{" "}
-            Hosting
+            {managing ? "Hosting Admin" : "Hosting"}
           </a>
           {!u && (
             <nav>
@@ -1180,10 +1179,12 @@ export default async function Page({
             {u ? (
               <>
                 <Finder links={nav} tabs={u.admin ? tabs : []} />
-                <a href="/?page=Wallet">
-                  <Wallet size={18} />
-                  {usd(u.balance)}
-                </a>
+                {!managing && (
+                  <a href="/?page=Wallet">
+                    <Wallet size={18} />
+                    {usd(u.balance)}
+                  </a>
+                )}
                 {form("logout", "Sign out")}
               </>
             ) : (
@@ -1225,9 +1226,14 @@ export default async function Page({
             <h1>
               {{
                 Login: "Sign in",
+                AdminLogin: "Admin sign in",
                 Forgot: "Reset password",
                 Register: "Create account",
-                Admin: managing ? tab : "Administration",
+                Admin: managing
+                  ? tab === "Plans"
+                    ? "Pricing & quotas"
+                    : tab
+                  : "Administration",
                 Verify: "Verify your account",
               }[page] || page}
             </h1>

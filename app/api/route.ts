@@ -123,6 +123,8 @@ export async function POST(r: Request) {
         !(await argon.verify(a.password, password))
       )
         return go(page, "Check your details and verify your email.");
+      if (page === "AdminLogin" && !a.admin)
+        return go(page, "Use an administrator account to sign in here.");
       const t = nonce();
       await db.begin(async (q) => {
         const [current] =
@@ -145,6 +147,7 @@ export async function POST(r: Request) {
       await db`insert into audit(uid,action) values(${a.id},'Login')`;
       const choice = get("plan") || jar.get("choice")?.value;
       jar.delete("choice");
+      if (a.admin) return go("Admin");
       return choice
         ? NextResponse.redirect(
             origin + "/?page=Checkout&plan=" + encodeURIComponent(choice),

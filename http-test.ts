@@ -52,9 +52,36 @@ try {
     await page(prePromotion, "Profile"),
     /owner@example.test/,
   );
-  const staff = cookie(await post(login));
+  const adminLogin = await post({
+    ...login,
+    page: "AdminLogin",
+    plan: "Monthly",
+  });
+  const staff = cookie(adminLogin);
   assert.ok(staff);
-  const session = cookie(await post({ ...login, email: customer }));
+  assert.equal(
+    new URL(adminLogin.headers.get("location")!).searchParams.get("page"),
+    "Admin",
+  );
+  const adminHome = await page(staff, "");
+  assert.match(adminHome, /Hosting Admin/);
+  assert.match(adminHome, /Pricing &amp; quotas/);
+  assert.doesNotMatch(
+    adminHome,
+    /href="\/\?page=(Wallet|Overview|Checkout|Services)"/,
+  );
+  const customerRoute = await fetch(base + "/?page=Wallet", {
+    headers: { cookie: staff },
+    redirect: "manual",
+  });
+  assert.equal(customerRoute.status, 307);
+  assert.equal(customerRoute.headers.get("location"), "/?page=Admin");
+  const customerLogin = { ...login, email: customer };
+  assert.equal(
+    cookie(await post({ ...customerLogin, page: "AdminLogin" })),
+    "",
+  );
+  const session = cookie(await post(customerLogin));
   assert.ok(session);
   assert.ok(!(await page(session, "Admin&tab=Users")).includes(email));
   await post({ op: "settings", trials: "100", grace: "100" }, session);

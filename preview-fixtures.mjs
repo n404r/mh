@@ -54,7 +54,7 @@ try {
   });
 
   const login = new URL("/", process.env.ORIGIN);
-  login.searchParams.set("page", "Login");
+  login.searchParams.set("page", "AdminLogin");
   const controls = new URL("/", process.env.ORIGIN);
   controls.searchParams.set("page", "Controls");
   controls.searchParams.set("id", site.id);
