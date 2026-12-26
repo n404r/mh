@@ -1238,3 +1238,29 @@ button[aria-busy]:after {
     min-width: 44px;
   }
 }
+
+.workspace-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+}
+.workspace-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.workspace-list small {
+  margin-top: 6px;
+  font-family: inherit;
+  letter-spacing: 0;
+}
+.workspace-list a {
+  padding: 6px 0;
+}
+.site-links {
+  margin-bottom: 18px;
+}

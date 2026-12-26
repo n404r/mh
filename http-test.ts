@@ -66,6 +66,9 @@ try {
   const adminHome = await page(staff, "");
   assert.match(adminHome, /Hosting Admin/);
   assert.match(adminHome, /Pricing &amp; quotas/);
+  assert.match(adminHome, /Register a WHM VPS/);
+  assert.match(adminHome, /Register a Cloudflare account/);
+  assert.match(adminHome, /Work queues/);
   assert.doesNotMatch(
     adminHome,
     /href="\/\?page=(Wallet|Overview|Checkout|Services)"/,
@@ -88,6 +91,7 @@ try {
   assert.equal((await db`select grace from settings`)[0].grace, 48);
   await post({ op: "save", domain: "demo.example", plan: "Monthly" }, session);
   assert.match(await page(session, "Checkout"), /_hosting\.demo.example/);
+  assert.match(await page(session, "Overview"), /Resume checkout/);
   await post(
     { op: "ticket", subject: "Account question", body: "Need a hand" },
     session,

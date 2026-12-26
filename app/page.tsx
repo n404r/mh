@@ -25,6 +25,18 @@ import { Globe2, ShieldCheck, FileText } from "lucide-react";
 const usd = (n: any) => "$" + (Number(n) / 100).toFixed(2);
 const date = (n: any) =>
   n?.toISOString().slice(0, 16).replace("T", " ") + " UTC";
+const siteStatus: Record<string, string> = {
+  queued: "Queued for setup",
+  configuring: "Setting up",
+  "DNS review": "DNS review",
+  delegate: "Nameservers needed",
+  active: "Active",
+  suspended: "Suspended",
+  terminating: "Deletion pending",
+  deleted: "Deleted",
+  failed: "Setup failed",
+};
+
 export default async function Page({
   searchParams,
 }: {
@@ -43,12 +55,13 @@ export default async function Page({
   const d = u?.draft,
     chosen = plans.find((p) => p.name === (a.plan || d?.plan)) || plans[0];
   const adminGroups = [
+    ["Workspace", "Dashboard"],
     ["Infrastructure", "Capacity", "VPSs", "Cloudflare", "Jobs"],
     ["Business", "Users", "Plans", "Payments"],
     ["Operations", "Support", "Audit"],
   ];
   const tabs = adminGroups.flatMap((group) => group.slice(1));
-  const tab = tabs.includes(a.tab) ? a.tab : "Capacity";
+  const tab = tabs.includes(a.tab) ? a.tab : "Dashboard";
   const nav = managing
     ? []
     : u
@@ -82,9 +95,7 @@ export default async function Page({
     <form method="post" action="/api">
       <input type="hidden" name="op" value={op} />
       <input type="hidden" name="page" value={page} />
-      {page === "Admin" && (
-        <input type="hidden" name="tab" value={a.tab || "Capacity"} />
-      )}
+      {page === "Admin" && <input type="hidden" name="tab" value={tab} />}
       {id && <input type="hidden" name="id" value={id} />}
       {fields}
       <button>{label}</button>
@@ -143,14 +154,16 @@ export default async function Page({
       )}
     </section>
   );
-  const services = u
-    ? await db`select services.*,(select tries from jobs where sid=services.id) tries from services where uid=${uid} order by created desc`
-    : [];
-  const changes = u
-    ? await db`select c.* from changes c join services s on s.id=c.sid where s.uid=${uid}`
-    : [];
-  const rows = (list: any[]) => {
-    if (!list.length) return <p className="empty">No records yet.</p>;
+  const services =
+    u && !managing
+      ? await db`select services.*,(select tries from jobs where sid=services.id) tries from services where uid=${uid} order by created desc`
+      : [];
+  const changes =
+    u && page === "Domains"
+      ? await db`select c.* from changes c join services s on s.id=c.sid where s.uid=${uid}`
+      : [];
+  const rows = (list: any[], empty = "No records yet.") => {
+    if (!list.length) return <p className="empty">{empty}</p>;
     const names: Record<string, string> = {
       uid: "User",
       sid: "Site",
@@ -399,21 +412,26 @@ export default async function Page({
       );
     }
     switch (page) {
-      case "Overview":
+      case "Overview": {
+        const currentSites = services.filter(
+          (s) => !["failed", "deleted"].includes(s.status),
+        );
         return (
           <>
             {d && (
               <section className="resume">
                 <div>
-                  <h3>{d.domain}</h3>
-                  <small>Saved {d.plan.toLowerCase()} checkout</small>
+                  <h3>Continue setting up {d.domain}</h3>
+                  <p>
+                    Verify the DNS record and confirm your order when ready.
+                  </p>
                 </div>
                 <a className="button" href="/?page=Checkout">
                   Resume checkout
                 </a>
               </section>
             )}
-            <section className="overview">
+            <section className="overview" aria-label="Account summary">
               <div>
                 <Wallet />
                 <small>Wallet balance</small>
@@ -423,50 +441,66 @@ export default async function Page({
               <div>
                 <Server />
                 <small>Active sites</small>
-                <h2>{services.filter((s) => s.status === "active").length}</h2>
+                <h2>
+                  {currentSites.filter((s) => s.status === "active").length}
+                </h2>
                 <a href="/?page=Plans">Add a site</a>
               </div>
             </section>
-            {services.length > 0 && <h2>Your sites</h2>}
-            {services.length
-              ? rows(
-                  services.map((s) => ({
-                    domain: s.domain,
-                    status: s.tries >= 8 ? "Action required" : s.status,
-                    plan: s.plan.name,
-                    expires: s.expires,
-                    manage: (
-                      <a href={"/?page=Services#site-" + s.id}>Manage ↗</a>
-                    ),
-                  })),
-                )
-              : !d && (
-                  <section className="onboard">
-                    <Globe2 size={36} />
-                    <h3>
-                      {d
-                        ? "Finish connecting " + d.domain
-                        : "Connect your first domain"}
-                    </h3>
-                    <p>
-                      Verify ownership with a TXT record. Your term starts when
-                      HTTPS is ready.
-                    </p>
-                    <a
-                      className="button"
-                      href={d ? "/?page=Checkout" : "/?page=Plans"}
-                    >
-                      {d ? "Continue checkout" : "Choose a plan"}
-                    </a>
-                  </section>
-                )}
+            {currentSites.length ? (
+              <section>
+                <h2>Your sites</h2>
+                <ul className="workspace-list">
+                  {currentSites.map((site) => (
+                    <li key={site.id}>
+                      <div>
+                        <strong>{site.domain}</strong>
+                        <small>
+                          {site.tries >= 8
+                            ? "Action required"
+                            : siteStatus[site.status] || site.status}
+                          {site.expires && " · Expires " + date(site.expires)}
+                        </small>
+                      </div>
+                      <a
+                        href={
+                          site.status === "active" && site.tries < 8
+                            ? "/?page=Controls&id=" + site.id
+                            : "/?page=Services#site-" + site.id
+                        }
+                      >
+                        {site.status === "active" && site.tries < 8
+                          ? "Site settings"
+                          : "View next step"}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <a href="/?page=Services">View all services</a>
+              </section>
+            ) : (
+              !d && (
+                <section className="onboard">
+                  <Globe2 size={36} />
+                  <h2>Connect your first domain</h2>
+                  <p>
+                    Choose a term, then verify that you own the domain. Your
+                    hosting starts when HTTPS is ready.
+                  </p>
+                  <a className="button" href="/?page=Plans">
+                    Choose a plan
+                  </a>
+                </section>
+              )
+            )}
           </>
         );
+      }
       case "Checkout":
         return (
           <section className="box">
             <div className="progress">
-              <b>1 · Domain</b>
+              <b aria-current={d && !a.plan ? undefined : "step"}>1 · Domain</b>
               <span />
               <b aria-current={d && !a.plan ? "step" : undefined}>
                 2 · Verify & pay
@@ -488,7 +522,7 @@ export default async function Page({
                 <CopyRecord label="TXT name" value={"_hosting." + d.domain} />
                 <CopyRecord label="TXT value" value={d.proof} />
                 {!d.trial && +u.balance < chosen.cents ? (
-                  <a href="/?page=Wallet">
+                  <a href="/?page=Wallet" className="button">
                     Add {usd(chosen.cents - Number(u.balance))} to continue
                   </a>
                 ) : (
@@ -563,7 +597,12 @@ export default async function Page({
           : await Promise.all([analytics(s).catch(() => null), features(s)]);
         return (
           <section>
+            <a href={"/?page=Services#site-" + s.id}>Back to service</a>
             <h2>{s.domain}</h2>
+            <div className="row site-links">
+              <a href={"/?page=Domains#site-" + s.id}>Domain settings</a>
+              {form("purge", "Purge cache", null, s.id)}
+            </div>
             {preview && (
               <aside>
                 Sample site. The traffic figures are illustrative, and provider
@@ -691,7 +730,9 @@ export default async function Page({
               <h2>
                 {s.domain}{" "}
                 <span data-value={s.tries >= 8 ? "paused" : s.status}>
-                  {s.tries >= 8 ? "Action required" : s.status}
+                  {s.tries >= 8
+                    ? "Action required"
+                    : siteStatus[s.status] || s.status}
                 </span>
               </h2>
               <p>
@@ -748,10 +789,20 @@ export default async function Page({
                   </>
                 )}
               {s.status === "delegate" && (
-                <p>
-                  Update registrar nameservers to {s.ns.join(", ")} after
-                  confirming DNSSEC with support.
-                </p>
+                <>
+                  <p>
+                    Confirm DNSSEC with support, then set these nameservers at
+                    your registrar. We’ll check delegation and HTTPS before your
+                    prepaid term starts.
+                  </p>
+                  {s.ns?.map((ns: string, index: number) => (
+                    <CopyRecord
+                      key={ns}
+                      label={"Nameserver " + (index + 1)}
+                      value={ns}
+                    />
+                  ))}
+                </>
               )}
               {s.status === "DNS review" && (
                 <p>
@@ -778,13 +829,25 @@ export default async function Page({
                   {!isPreviewSite(s) &&
                     form("panel", "Open cPanel", null, s.id)}
                   {form("purge", "Purge cache", null, s.id)}
-                  <a href={"/?page=Controls&id=" + s.id}>Traffic controls</a>
+                  <a className="button" href={"/?page=Controls&id=" + s.id}>
+                    Site settings
+                  </a>
                 </div>
               )}
             </section>
           ))
         ) : (
-          <p>No orders yet. {link("Plans")}</p>
+          <section className="onboard">
+            <h2>No sites yet</h2>
+            <p>
+              {d
+                ? "Pick up your saved checkout to connect your domain."
+                : "Choose a hosting plan to connect your first domain."}
+            </p>
+            <a className="button" href={d ? "/?page=Checkout" : "/?page=Plans"}>
+              {d ? "Resume checkout" : "Choose a plan"}
+            </a>
+          </section>
         );
       case "Transactions":
         return rows(
@@ -983,6 +1046,109 @@ export default async function Page({
                 </>
               );
             }
+            case "Dashboard": {
+              const [counts] = await db`
+                select
+                  (select count(*)::int from jobs where tries >= 8 or step = 'dns') as attention,
+                  (select count(*)::int from tickets where not closed) as tickets,
+                  (select count(*)::int from payments where not paid) as unsettled,
+                  (select count(*)::int from resources where kind = 'whm') as vps,
+                  (select count(*)::int from resources where kind = 'cf') as cloudflare
+              `;
+              const readiness = await db`
+                select p.name,
+                       exists(select 1 from resources r where r.kind='whm' and r.healthy and r.available
+                         and r.checked>now()-interval '10 minutes' and not r.draining and r.used<r.capacity and p.name=any(r.compatible)) as whm,
+                       exists(select 1 from resources r where r.kind='cf' and r.healthy and r.available
+                         and r.checked>now()-interval '10 minutes' and not r.draining and r.used<r.capacity and p.name=any(r.compatible)) as cloudflare
+                from plans p order by p.days
+              `;
+              return (
+                <>
+                  <section className="workspace-section">
+                    <h2>Hosting capacity</h2>
+                    <p>
+                      Each plan needs a healthy WHM VPS and Cloudflare account
+                      with room for another site.
+                    </p>
+                    {(!counts.vps || !counts.cloudflare) && (
+                      <aside>
+                        <strong>Register your infrastructure</strong>
+                        <p>
+                          Add API credentials on the server first, then register
+                          the provider keys here.
+                        </p>
+                        <div className="row">
+                          {!counts.vps && (
+                            <a href="/?page=Admin&tab=VPSs">
+                              Register a WHM VPS
+                            </a>
+                          )}
+                          {!counts.cloudflare && (
+                            <a href="/?page=Admin&tab=Cloudflare">
+                              Register a Cloudflare account
+                            </a>
+                          )}
+                        </div>
+                      </aside>
+                    )}
+                    <ul className="workspace-list">
+                      {readiness.map((plan) => (
+                        <li key={plan.name}>
+                          <strong>{plan.name}</strong>
+                          <span
+                            className="status"
+                            data-value={
+                              plan.whm && plan.cloudflare
+                                ? "Ready"
+                                : "Needs capacity"
+                            }
+                          >
+                            {plan.whm && plan.cloudflare
+                              ? "Capacity available"
+                              : !plan.whm && !plan.cloudflare
+                                ? "Needs WHM and Cloudflare"
+                                : !plan.whm
+                                  ? "Needs WHM capacity"
+                                  : "Needs Cloudflare capacity"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <a href="/?page=Admin&tab=Capacity">
+                      View capacity and migrations
+                    </a>
+                  </section>
+                  <section className="workspace-section">
+                    <h2>Work queues</h2>
+                    <ul className="workspace-list">
+                      <li>
+                        <strong>
+                          Jobs requiring action{" "}
+                          <small>
+                            {counts.attention} stopped or awaiting DNS review
+                          </small>
+                        </strong>
+                        <a href="/?page=Admin&tab=Jobs">Review jobs</a>
+                      </li>
+                      <li>
+                        <strong>
+                          Open tickets <small>{counts.tickets} open</small>
+                        </strong>
+                        <a href="/?page=Admin&tab=Support">Go to support</a>
+                      </li>
+                      <li>
+                        <strong>
+                          Unsettled payments{" "}
+                          <small>{counts.unsettled} awaiting settlement</small>
+                        </strong>
+                        <a href="/?page=Admin&tab=Payments">Review payments</a>
+                      </li>
+                    </ul>
+                  </section>
+                </>
+              );
+            }
             case "Capacity":
               return (
                 <>
@@ -1091,7 +1257,8 @@ export default async function Page({
     Profile: User,
     Security: Lock,
     Admin: Settings,
-    Capacity: LayoutDashboard,
+    Dashboard: LayoutDashboard,
+    Capacity: Server,
     VPSs: Server,
     Cloudflare: Globe2,
     Jobs: Settings,
