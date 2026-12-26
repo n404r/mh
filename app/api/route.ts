@@ -329,8 +329,12 @@ export async function POST(r: Request) {
         await db.begin(async (tx) => {
           const [site] =
             await tx`select * from services where uid=${u.id} and id=${id} and status='active' for update`;
-          if (!site || isPreviewSite(site)) deny();
-          await updateTrafficPolicy(site, entry, get("remove") === "yes");
+          if (!site || !site.cf || !site.zone || isPreviewSite(site)) deny();
+          await updateTrafficPolicy(
+            { id: site.id, zone: site.zone, cf: site.cf, domain: site.domain },
+            entry,
+            get("remove") === "yes",
+          );
         });
       } catch (error) {
         return go(

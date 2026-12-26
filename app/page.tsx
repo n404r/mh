@@ -605,7 +605,12 @@ export default async function Page({
           : await Promise.all([
               analytics(s).catch(() => null),
               features(s),
-              readTrafficPolicy(s).catch(() => null),
+              readTrafficPolicy({
+                id: s.id,
+                zone: s.zone,
+                cf: s.cf,
+                domain: s.domain,
+              }).catch(() => null),
             ]);
         return (
           <section>
